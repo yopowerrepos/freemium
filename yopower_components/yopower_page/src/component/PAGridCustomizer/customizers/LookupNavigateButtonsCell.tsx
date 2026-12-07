@@ -1,7 +1,7 @@
 import * as React from "react";
-import { ICell } from "../interfaces/ICell";
+import { ICell, ILookupCellValue } from "../interfaces/ICell";
 import { Helper } from "../helper";
-import { CommandButton, IContextualMenuItem, IContextualMenuProps } from "@fluentui/react";
+import { CommandMenuButton, CommandMenuItem } from "../fluent";
 import { _800LookupNavigateTo } from "../models/customizers/_800LookupNavigateTo";
 
 export function getLookupNavigateTo(cell: ICell): React.ReactElement | null | undefined {
@@ -9,21 +9,22 @@ export function getLookupNavigateTo(cell: ICell): React.ReactElement | null | un
         || cell.col.dataType === "Customer") {
 
         const params = JSON.parse(cell.definition.parameters) as _800LookupNavigateTo;
-        let items = new Array<IContextualMenuItem>();
+        let items = new Array<CommandMenuItem>();
         const modal = params.modal;
         const sidePane = params.sidePane;
 
         // Get Table (Manage Polymorphic)
-        if (cell.props.value) {
+        const lookup = cell.props.value as ILookupCellValue | null | undefined;
+        if (lookup) {
             if (modal !== null && modal.length > 0) {
                 items = items.concat(modal.map(m => {
                     return {
                         key: m.label,
                         text: m.label,
-                        onClick: (e: any) => {
-                            Helper.navigateToRecordModal(m.position, cell.props.value.etn, cell.props.value.id.guid ?? cell.props.value.id, m.formId, m.tabName, m.height, m.width)
+                        onClick: () => {
+                            void Helper.navigateToRecordModal(m.position, lookup.etn, Helper.getLookupId(lookup), m.formId, m.tabName, m.height, m.width)
                         }
-                    } as IContextualMenuItem
+                    };
                 }));
             }
             if (sidePane !== null && sidePane.length > 0) {
@@ -31,19 +32,15 @@ export function getLookupNavigateTo(cell: ICell): React.ReactElement | null | un
                     return {
                         key: m.label,
                         text: m.label,
-                        onClick: (e: any) => {
-                            Helper.navigateToPane(cell.props.value.etn, cell.props.value.id.guid ?? cell.props.value.id, m.formId, m.imageSrc, m.paneId, m.canClose, m.hideHeader, m.width)
+                        onClick: () => {
+                            void Helper.navigateToPane(lookup.etn, Helper.getLookupId(lookup), m.formId, m.imageSrc, m.paneId, m.canClose, m.hideHeader, m.width)
                         }
-                    } as IContextualMenuItem
+                    };
                 }));
             }
 
-            let navigateToProps: IContextualMenuProps = {
-                items: items
-            };
-
-            if (navigateToProps.items.length === 1) {
-                const item = navigateToProps.items[0];
+            if (items.length === 1) {
+                const item = items[0];
                 return <div
                     style={{
                         padding: "4px 8px",
@@ -56,10 +53,8 @@ export function getLookupNavigateTo(cell: ICell): React.ReactElement | null | un
                         margin: "4px",
                         cursor: "pointer"
                     }}
-                    onKeyDown={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-                    onClick={
-                        item.onClick
-                    }>
+                    onKeyDown={(e) => Helper.startEditingOrPrevent(cell, e)}
+                    onClick={() => item.onClick?.()}>
                     <div style={{ height: 20 }}>
                         {cell.props.formattedValue}
                     </div>
@@ -67,13 +62,12 @@ export function getLookupNavigateTo(cell: ICell): React.ReactElement | null | un
             }
             else {
                 return (
-                    <CommandButton
+                    <CommandMenuButton
                         text={cell.props.formattedValue}
-                        menuProps={navigateToProps}
-                        checked={false}
-                        iconProps={{ iconName: "View" }}
-                        onKeyDown={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-                        onDoubleClick={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }} />
+                        items={items}
+                        iconName="View"
+                        onKeyDown={(e) => Helper.startEditingOrPrevent(cell, e)}
+                        onDoubleClick={(e) => Helper.startEditingOrPrevent(cell, e)} />
                 );
             }
         }

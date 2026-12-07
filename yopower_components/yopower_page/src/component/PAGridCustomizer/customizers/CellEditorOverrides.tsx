@@ -1,12 +1,12 @@
 import * as React from "react";
-import { CellEditorOverrides, ColumnDataType, GetEditorParams } from "../types";
+import { CellEditorOverrides, CellEditorProps, ColumnDataType, GetEditorParams } from "../types";
 import { CustomColumnDefinition } from "../models/common/CustomColumnDefinition";
 import { Helper } from "../helper";
 import { IInputs } from "../generated/ManifestTypes";
 import { getLookupFilteredLookup } from "./LookupFilteredLookup";
 import { getAnyReadOnly } from "./AnyReadOnly";
 import { NumbersDuration } from "./NumbersDuration";
-import { ICell } from "../interfaces/ICell";
+import { ICell, ICellProps } from "../interfaces/ICell";
 import { getModifierState } from "../ControlKeyTracker";
 
 export function cellEditorOverrides(
@@ -37,12 +37,12 @@ export function cellEditorOverrides(
 	}, {} as CellEditorOverrides);
 
 	return overrides;
-};
+}
 
 export function getComponent(
 	context: ComponentFramework.Context<IInputs>,
 	col: GetEditorParams,
-	props: any,
+	props: CellEditorProps,
 	definitions: CustomColumnDefinition[],
 	table: string,
 	column: string,
@@ -51,10 +51,10 @@ export function getComponent(
 	const definition = Helper.getDefinition(definitions, table, column, col.rowData!);
 	if (definition !== null) {
 
-		let cell: ICell = {
+		const cell: ICell = {
 			context: context,
 			params: col,
-			props: props,
+			props: { ...props } as ICellProps,
 			definition: definition,
 			modifiers: getModifierState(),
 			table: table,

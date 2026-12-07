@@ -12,7 +12,8 @@ export interface CustomColumnDefinition {
         editable: boolean;
         renameColumn: string;
     }
-    parameters: any;
+    /** JSON serialized parameters of the customizer type */
+    parameters: string;
     condition: {
         column: string;
         operator: number;

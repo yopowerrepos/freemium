@@ -1,26 +1,26 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { FluentProvider, IdPrefixProvider, webLightTheme, PopoverTrigger, PopoverSurface, Popover, Button, Toolbar, ToolbarButton, Divider } from "@fluentui/react-components";
-import { Icon } from "@fluentui/react";
-import { IInputs } from "../generated/ManifestTypes";
+import { Icon } from "../fluent";
 import { Helper } from "../helper";
 
 export const RichTextPopoverComponent: React.FC<ICell> = (cell) => {
     const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
-    const [content, setContent] = React.useState<string>(cell.props.value || "");
+    const value = (cell.props.value as string | null | undefined) ?? "";
+    const [content, setContent] = React.useState<string>(value);
     const [hasChanges, setHasChanges] = React.useState(false);
     const editorRef = React.useRef<HTMLDivElement>(null);
     const baselineRef = React.useRef<string>("");
 
     const isEditable = cell.definition?.settings?.editable;
 
-    const handleOpenChange = (_: any, data: { open: boolean }) => {
-        if (!data.open) { setContent(cell.props.value || ""); setHasChanges(false); }
+    const handleOpenChange = (_: unknown, data: { open: boolean }) => {
+        if (!data.open) { setContent(value); setHasChanges(false); }
         setIsPopoverOpen(data.open);
     };
 
     const handleCancel = () => {
-        setContent(cell.props.value || "");
+        setContent(value);
         setHasChanges(false);
         setIsPopoverOpen(false);
     };
@@ -47,22 +47,26 @@ export const RichTextPopoverComponent: React.FC<ICell> = (cell) => {
         handleInput();
     };
 
+    // Latest content, read when the popover opens without re-initializing the editor on every keystroke
+    const contentRef = React.useRef(content);
+    contentRef.current = content;
+
     React.useEffect(() => {
         if (isPopoverOpen && isEditable && editorRef.current) {
-            editorRef.current.innerHTML = content;
+            editorRef.current.innerHTML = contentRef.current;
             baselineRef.current = editorRef.current.innerHTML;
             setHasChanges(false);
             editorRef.current.focus();
         }
-    }, [isPopoverOpen]);
+    }, [isPopoverOpen, isEditable]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
         e.stopPropagation();
         if (e.key === "Escape") { e.preventDefault(); handleCancel(); }
-        if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); handleSaveClick(); }
+        if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); void handleSaveClick(); }
     };
 
-    if (!cell.props.value) return null;
+    if (!value) return null;
 
     return (
         <div
@@ -81,7 +85,7 @@ export const RichTextPopoverComponent: React.FC<ICell> = (cell) => {
                     <Popover withArrow open={isPopoverOpen} onOpenChange={handleOpenChange}>
                         <PopoverTrigger disableButtonEnhancement>
                             <div style={{ background: "transparent", width: 0 }}>
-                                {new DOMParser().parseFromString(cell.props.value, "text/html").body.textContent}
+                                {new DOMParser().parseFromString(value, "text/html").body.textContent}
                             </div>
                         </PopoverTrigger>
                         <PopoverSurface tabIndex={-1}>
@@ -112,7 +116,7 @@ export const RichTextPopoverComponent: React.FC<ICell> = (cell) => {
                                 ) : (
                                     <div
                                         style={{ minHeight: "120px", maxHeight: "300px", overflowY: "auto", padding: "12px", fontSize: "14px", lineHeight: "1.5" }}
-                                        dangerouslySetInnerHTML={{ __html: cell.props.value }}
+                                        dangerouslySetInnerHTML={{ __html: value }}
                                     />
                                 )}
                                 {isEditable && hasChanges && (

@@ -1,11 +1,27 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { IInputs } from "../generated/ManifestTypes";
-import { CommandButton, IContextualMenuItem, IContextualMenuProps, Spinner, SpinnerSize } from "@fluentui/react";
+import { Spinner } from "@fluentui/react-components";
+import { CommandMenuButton, CommandMenuItem } from "../fluent";
 import mime from 'mime';
 import { _600FileManagement } from "../models/customizers/_600FileManagement";
+import { getErrorMessage, getPlatformContext } from "../platform";
 
 const fileCellClassName = "page-file-cell";
+
+/** Raw value of a file cell */
+interface FileValue {
+    fileUrl: string;
+    fileName: string;
+    fileSize: number;
+    mimeType: string;
+}
+
+interface FileOperationResult {
+    success: boolean;
+    message: string;
+    url?: string;
+}
 
 export const FileManagement: React.FC<ICell> = (cell) => {
 
@@ -36,43 +52,43 @@ export const FileManagement: React.FC<ICell> = (cell) => {
     // Run the combined function every 500ms
     const intervalId = setInterval(checkElements, 500);
 
-    const params = JSON.parse(cell.definition.parameters) as any;
-    const readOnly = params.readOnly as boolean;
-    const [propsValue, setPropsValue] = React.useState<any>(cell.props.value);
+    const params = JSON.parse(cell.definition.parameters) as _600FileManagement;
+    const readOnly = params.readOnly;
+    const [propsValue, setPropsValue] = React.useState<FileValue>(cell.props.value as FileValue);
     const [loading, setLoading] = React.useState<boolean>(false);
 
-    let items: IContextualMenuItem[] = [];
+    const items: CommandMenuItem[] = [];
 
     if (propsValue.fileUrl !== "") {
         items.push({
             key: "view",
             text: "Visualize",
-            iconProps: { iconName: "View" },
+            iconName: "View",
             onClick: () => {
                 setLoading(true);
                 handleFileDownload(cell.context, propsValue.fileUrl)
-                    .then((_) => {
-                        if (_) {
-                            cell.context.navigation.openFile(
-                                {
-                                    fileContent: _,
-                                    fileName: propsValue.fileName,
-                                    fileSize: propsValue.fileSize,
-                                    mimeType: propsValue.mimeType || mime.getType(propsValue.fileName),
-                                },
-                                {
-                                    openMode: 1
-                                });
-                        }
+                    .then((content) => {
+                        if (!content) return;
+                        return cell.context.navigation.openFile(
+                            {
+                                fileContent: content,
+                                fileName: propsValue.fileName,
+                                fileSize: propsValue.fileSize,
+                                mimeType: propsValue.mimeType || (mime.getType(propsValue.fileName) ?? "application/octet-stream"),
+                            },
+                            {
+                                openMode: 1
+                            });
                     })
-                    .finally(() => setLoading(false));
+                    .finally(() => setLoading(false))
+                    .catch((error: unknown) => console.error("Error opening file:", error));
             },
         });
 
         items.push({
             key: "download",
             text: "Download",
-            iconProps: { iconName: "Download" },
+            iconName: "Download",
             onClick: () => {
                 open(propsValue.fileUrl);
             }
@@ -83,11 +99,12 @@ export const FileManagement: React.FC<ICell> = (cell) => {
         items.push({
             key: "upload",
             text: "Upload / Replace",
-            iconProps: { iconName: "Upload" },
+            iconName: "Upload",
             onClick: () => {
                 setLoading(true);
                 handleFileUpload(cell.context, params, cell.table, cell.id, cell.col.name, setPropsValue)
-                    .finally(() => setLoading(false));
+                    .finally(() => setLoading(false))
+                    .catch((error: unknown) => console.error("Error uploading file:", error));
             },
         });
     }
@@ -96,29 +113,28 @@ export const FileManagement: React.FC<ICell> = (cell) => {
         items.push({
             key: "delete",
             text: "Delete",
-            iconProps: { iconName: "Delete" },
+            iconName: "Delete",
             onClick: () => {
                 setLoading(true);
                 handleFileDelete(cell.context, cell.table, cell.id, cell.col.name, setPropsValue)
-                    .finally(() => setLoading(false));
+                    .finally(() => setLoading(false))
+                    .catch((error: unknown) => console.error("Error deleting file:", error));
             },
         });
     }
-
-    const navigateToProps: IContextualMenuProps = { items };
 
     return (
         <div className={fileCellClassName}>
             {
                 loading
-                    ? (<Spinner size={SpinnerSize.small} />)
+                    ? (<Spinner size="extra-small" />)
                     : (
-                        <CommandButton
+                        <CommandMenuButton
                             text={propsValue.fileName}
-                            menuProps={navigateToProps}
-                            checked={true}
+                            items={items}
+                            checked
+                            fullWidth
                             onDoubleClick={(e) => e.preventDefault()}
-                            styles={{ root: { width: "100%" } }}
                         />
                     )}
         </div>
@@ -130,10 +146,8 @@ async function handleFileDownload(
     context: ComponentFramework.Context<IInputs>,
     fileUrl: string,
 ): Promise<string | null> {
-    const page: any = (context as any).page;
-
     if (!fileUrl.includes("https://"))
-        fileUrl = `${page.getClientUrl()}${fileUrl}`;
+        fileUrl = `${getPlatformContext(context).page.getClientUrl()}${fileUrl}`;
 
     try {
         const response = await fetch(fileUrl, {
@@ -171,59 +185,54 @@ async function handleFileUpload(
     table: string,
     id: string,
     column: string,
-    setPropsValue: React.Dispatch<React.SetStateAction<any | null>>
+    setPropsValue: React.Dispatch<React.SetStateAction<FileValue>>
 ) {
-    const page: any = (context as any).page;
-    const collectionLogicalName = await context.utils.getEntityMetadata(table).then((metadata) => { return metadata._entitySetName });
+    const clientUrl = getPlatformContext(context).page.getClientUrl();
+    const collectionLogicalName = await context.utils.getEntityMetadata(table).then((metadata) => { return metadata._entitySetName as string });
 
     const fileInput = document.createElement("input");
     fileInput.type = "file";
-    fileInput.accept = params.allowedTypes.map((type: any) => `.${type}`).join(",");
+    fileInput.accept = params.allowedTypes.map((type) => `.${type}`).join(",");
 
-    fileInput.onchange = async (event: any) => {
-        const file = event.target.files[0];
+    fileInput.onchange = (event: Event) => {
+        const file = (event.target as HTMLInputElement).files?.[0];
         if (file) {
+            // Get allowed extensions
+            const fileExtension = file.name.split('.').pop()?.toLowerCase() ?? "";
+            if (!params.allowedTypes.includes(fileExtension)) {
 
-            const file = event.target.files[0];
-            if (file) {
-
-                // Get allowed extensions
-                const fileExtension = file.name.split('.').pop()?.toLowerCase();
-                if (!params.allowedTypes.includes(fileExtension)) {
-
-                    // Warning invalid file type
-                    context.navigation.openErrorDialog({ message: `Invalid file type.Allowed ${params.allowedTypes.join(", ")}` });
-                    return null;
-                }
-
-                const reader = new FileReader();
-                reader.readAsArrayBuffer(file);
-                reader.onloadend = async () => {
-                    if (reader.result) {
-                        const uploadResponse = await uploadFile(
-                            page.getClientUrl(),
-                            collectionLogicalName,
-                            id,
-                            column,
-                            file,
-                            reader.result
-                        );
-
-                        if (uploadResponse.success) {
-                            setPropsValue(
-                                {
-                                    fileUrl: uploadResponse.url,
-                                    fileName: file.name,
-                                    fileSize: file.size,
-                                    mimeType: file.type
-                                });
-                        } else {
-                            console.error("Upload failed:", uploadResponse.message);
-                        }
-                    }
-                };
+                // Warning invalid file type
+                void context.navigation.openErrorDialog({ message: `Invalid file type.Allowed ${params.allowedTypes.join(", ")}` });
+                return;
             }
-        };
+
+            const reader = new FileReader();
+            reader.readAsArrayBuffer(file);
+            reader.onloadend = async () => {
+                if (reader.result) {
+                    const uploadResponse = await uploadFile(
+                        clientUrl,
+                        collectionLogicalName,
+                        id,
+                        column,
+                        file,
+                        reader.result
+                    );
+
+                    if (uploadResponse.success) {
+                        setPropsValue(
+                            {
+                                fileUrl: uploadResponse.url ?? "",
+                                fileName: file.name,
+                                fileSize: file.size,
+                                mimeType: file.type
+                            });
+                    } else {
+                        console.error("Upload failed:", uploadResponse.message);
+                    }
+                }
+            };
+        }
     }
     fileInput.click();
 }
@@ -233,13 +242,12 @@ async function handleFileDelete(
     table: string,
     id: string,
     column: string,
-    setPropsValue: React.Dispatch<React.SetStateAction<any | null>>
+    setPropsValue: React.Dispatch<React.SetStateAction<FileValue>>
 ) {
-    const page: any = (context as any).page;
-    const collectionLogicalName = await context.utils.getEntityMetadata(table).then((metadata) => { return metadata._entitySetName });
+    const collectionLogicalName = await context.utils.getEntityMetadata(table).then((metadata) => { return metadata._entitySetName as string });
 
     const deleteResponse = await deleteFile(
-        page.getClientUrl(),
+        getPlatformContext(context).page.getClientUrl(),
         collectionLogicalName,
         id,
         column
@@ -257,7 +265,7 @@ async function handleFileDelete(
     }
 }
 
-async function uploadFile(baseUrl: string, table: string, id: string, column: string, file: File, fileContent: string | ArrayBuffer): Promise<any> {
+async function uploadFile(baseUrl: string, table: string, id: string, column: string, file: File, fileContent: string | ArrayBuffer): Promise<FileOperationResult> {
     const fileName = encodeURIComponent(file.name);
     const apiUrl = `${baseUrl}/api/data/v9.2/${table}(${id})/${column}?x-ms-file-name=${fileName}`;
     try {
@@ -290,13 +298,13 @@ async function uploadFile(baseUrl: string, table: string, id: string, column: st
     } catch (error) {
         return {
             success: false,
-            message: (error as any).message,
+            message: getErrorMessage(error),
             url: ""
         };
     }
 }
 
-async function deleteFile(baseUrl: string, table: string, id: string, column: string): Promise<any> {
+async function deleteFile(baseUrl: string, table: string, id: string, column: string): Promise<FileOperationResult> {
     const apiUrl = `${baseUrl}/api/data/v9.2/${table}(${id})/${column}`;
     try {
         const response = await fetch(apiUrl, {
@@ -315,7 +323,7 @@ async function deleteFile(baseUrl: string, table: string, id: string, column: st
                 message: ""
             };
         } else {
-            const error = await response.json();
+            const error = await response.json() as { error: { message?: string } };
             return {
                 success: false,
                 message: error.error.message || "Unknown error"
@@ -324,7 +332,7 @@ async function deleteFile(baseUrl: string, table: string, id: string, column: st
     } catch (error) {
         return {
             success: false,
-            message: (error as any).message
+            message: getErrorMessage(error)
         };
     }
 }

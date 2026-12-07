@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { _911AnyQueueItem, DistributeOption } from "../models/customizers/_911AnyQueueItem";
-import { Icon, Text } from "@fluentui/react";
+import { Icon, Text } from "../fluent";
 import {
     Button,
     Spinner,
@@ -121,7 +121,6 @@ export const AnyQueueItem: React.FC<ICell> = (cell) => {
     }, [loadItems]);
 
     const current = items.length > 0 ? items[0] : null;
-    const pastItems = items.slice(1);
 
     const handleOpenChange = (open: boolean) => {
         if (!open) {
@@ -213,7 +212,7 @@ export const AnyQueueItem: React.FC<ICell> = (cell) => {
         if (!current) return;
         setBusy(true);
         try {
-            const userId = ((cell.context.userSettings as any).userId as string).replace(/[{}]/g, "");
+            const userId = cell.context.userSettings.userId.replace(/[{}]/g, "");
             await client.workOn(current.queueitemid, userId);
             await loadItems();
         } catch (error) {
@@ -281,8 +280,8 @@ export const AnyQueueItem: React.FC<ICell> = (cell) => {
             setDistributeLoading(true);
             loadDistributionWorkload()
                 .then((workload) => setDistributeWorkload([...workload].sort((a, b) => b.count - a.count)))
-                .catch((error) => console.error("Error loading distribution workload:", error))
-                .finally(() => setDistributeLoading(false));
+                .finally(() => setDistributeLoading(false))
+                .catch((error: unknown) => console.error("Error loading distribution workload:", error));
         }
     };
 

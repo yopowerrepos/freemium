@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["jest", "node", "powerapps-component-framework"],
+    "esModuleInterop": true,
+    "isolatedModules": true
+  },
+  "include": [
+    "__tests__/**/*.ts",
+    "PAGridCustomizer/**/*.ts",
+    "PAGridCustomizer/**/*.tsx"
+  ],
+  "exclude": ["node_modules", "out", "obj"]
+}

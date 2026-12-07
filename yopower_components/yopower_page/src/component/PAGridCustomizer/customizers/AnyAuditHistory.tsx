@@ -1,9 +1,11 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { IInputs } from "../generated/ManifestTypes";
-import { Button, Menu, MenuTrigger, MenuPopover, MenuList, MenuItem } from "@fluentui/react-components";
+import { Menu, MenuTrigger, MenuPopover, MenuList, MenuItem } from "@fluentui/react-components";
 import { AuditDetail } from "../models/common/AuditDetail";
-import { Icon } from "@fluentui/react";
+import { Icon } from "../fluent";
+import { Helper } from "../helper";
+import { getErrorMessage, getPlatformContext } from "../platform";
 
 export const AnyAuditHistory: React.FC<ICell> = (cell) => {
 
@@ -32,9 +34,9 @@ export const AnyAuditHistory: React.FC<ICell> = (cell) => {
                         display: "flex",
                         margin: "4px"
                     }}
-                    onKeyDown={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-                    onDoubleClick={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-                    onClick={(e) => { handleButtonClick(); }}>
+                    onKeyDown={(e) => Helper.startEditingOrPrevent(cell, e)}
+                    onDoubleClick={(e) => Helper.startEditingOrPrevent(cell, e)}
+                    onClick={() => { void handleButtonClick(); }}>
                     <Icon iconName="History" style={{ marginRight: 3 }} />
                     <div style={{ height: 20 }}>
                         {cell.props.formattedValue}
@@ -103,17 +105,18 @@ export function getOldValues(context: ComponentFramework.Context<IInputs>, table
         }
     };
 
-    return (context.webAPI as any).execute(request).then(
-        (_: any) => {
-            if (_.ok) { return _.json(); }
-        }).then((_: any) => {
-            const data = _["data"];
+    return getPlatformContext(context).webAPI.execute(request).then(
+        (response) => {
+            if (response.ok) { return response.json() as Promise<{ data?: string }>; }
+            return undefined;
+        }).then((result) => {
+            const data = result?.data;
             if (data && data.length > 0)
                 return JSON.parse(data) as AuditDetail[];
             else
                 return new Array<AuditDetail>();
-        }).catch((_: any) => {
-            console.log(_.message);
+        }).catch((error: unknown) => {
+            console.log(getErrorMessage(error));
             return new Array<AuditDetail>();
         });
 }

@@ -1,8 +1,8 @@
 import * as React from "react";
-import { GetEditorParams } from "../types";
+import { ColumnDefinition, GetEditorParams } from "../types";
 import { Helper } from "../helper";
 import { IInputs } from "../generated/ManifestTypes";
-import { ICell } from "../interfaces/ICell";
+import { ICell, ICellProps, ILookupCellValue } from "../interfaces/ICell";
 import { _801LookupFilteredLookup } from "../models/customizers/_801LookupFilteredLookup";
 
 export function getLookupFilteredLookup(cell: ICell): React.ReactElement | null | undefined {
@@ -21,7 +21,13 @@ export function getLookupFilteredLookup(cell: ICell): React.ReactElement | null 
     }
 }
 
-export function openLookup(params: _801LookupFilteredLookup, table: string, props: any, col: GetEditorParams, context: ComponentFramework.Context<IInputs>) {
+/** Editor params including the members available at runtime that are missing on the GetEditorParams typings */
+type LookupEditorParams = GetEditorParams & { eGridCell: HTMLElement };
+type LookupColumnDefinition = ColumnDefinition & { customizerParams: { targets: string[] } };
+/** Lookup options including the filters supported at runtime but missing on the LookupOptions typings */
+type FilteredLookupOptions = ComponentFramework.UtilityApi.LookupOptions & { filters: { filterXml: string; entityLogicalName: string }[] };
+
+export function openLookup(params: _801LookupFilteredLookup, table: string, props: ICellProps, col: GetEditorParams, context: ComponentFramework.Context<IInputs>) {
     // Get Referece Column
     const reference = Helper.getFilteredLookupValue(params, table, col);
 
@@ -31,13 +37,14 @@ export function openLookup(params: _801LookupFilteredLookup, table: string, prop
 
         // Get Table (Manage Polymorphic)
         let tables: string[] = new Array<string>();
-        if (props.value)
-            tables = [props.value.etn];
+        const lookup = props.value as ILookupCellValue | null | undefined;
+        if (lookup)
+            tables = [lookup.etn];
         else
-            tables = (col.colDefs[col.columnIndex] as any).customizerParams.targets;
+            tables = (col.colDefs[col.columnIndex] as LookupColumnDefinition).customizerParams.targets;
 
         // Open Lookup
-        let options: any = {
+        const options: FilteredLookupOptions = {
             allowMultiSelect: false,
             entityTypes: tables,
             filters: [{ filterXml: filter, entityLogicalName: tables[0] }]
@@ -48,9 +55,9 @@ export function openLookup(params: _801LookupFilteredLookup, table: string, prop
             options.defaultViewId = params.viewId;
         }
 
-        context.utils.lookupObjects(options).then(
-            (_: ComponentFramework.LookupValue[]) => {
-                const record = _[0] as ComponentFramework.LookupValue;
+        context.utils.lookupObjects(options)
+            .then((records: ComponentFramework.LookupValue[]) => {
+                const record = records[0];
                 if (record) {
                     col.onCellValueChanged(
                         {
@@ -58,17 +65,16 @@ export function openLookup(params: _801LookupFilteredLookup, table: string, prop
                             id: { guid: record.id },
                             name: record.name
                         });
-                    col.stopEditing();
                 }
-                else
-                    col.stopEditing();
-            },
-            (_: any) => { col.stopEditing(); });
+                col.stopEditing();
+                return;
+            })
+            .catch(() => { col.stopEditing(); });
 
-        (col as any).eGridCell.blur();
+        (col as LookupEditorParams).eGridCell.blur();
 
         const checkForElement = () => {
-            let lookupDialog = window.document.getElementById("lookupDialogRoot");
+            const lookupDialog = window.document.getElementById("lookupDialogRoot");
             if (lookupDialog)
                 lookupDialog.style.zIndex = "1";
             else

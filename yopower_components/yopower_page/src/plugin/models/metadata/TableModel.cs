@@ -24,6 +24,7 @@ namespace yopower_papps_grid_extensions.models.metadata
             ObjectTypeCode = entityMetadata.ObjectTypeCode;
             TableType = entityMetadata.TableType;
             IsCustom = entityMetadata.IsCustomEntity != null ? entityMetadata.IsCustomEntity.Value : false;
+            IsDocumentManagementEnabled = entityMetadata.IsDocumentManagementEnabled ?? false;
             if (entityMetadata.Attributes != null)
                 Columns = entityMetadata.Attributes.Select(s => GetFormat(s)).ToList();
             else
@@ -181,6 +182,9 @@ namespace yopower_papps_grid_extensions.models.metadata
 
         [DataMember(Name = "iscustom", Order = 11)]
         public bool IsCustom { get; set; }
+
+        /// <summary>Table setting "Setting up SharePoint document management"</summary>
+        public bool IsDocumentManagementEnabled { get; set; }
 
         public List<ColumnModel> Columns { get; set; }
     }

@@ -1,2 +1,2 @@
-export interface _500TextRichTextPopover {
-}
+// No parameters are required by this customizer type
+export type _500TextRichTextPopover = Record<string, never>;

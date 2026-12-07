@@ -1,9 +1,10 @@
 import * as React from "react";
-import { Icon } from "@fluentui/react";
+import { Icon } from "../fluent";
 import { ICell } from "../interfaces/ICell";
 import { _700NumbersNDateTimeColors } from "../models/customizers/_700NumbersNDateTimeColors";
 import { GetRendererParams } from "../types";
 import { RuleCondition } from "../models/common/RuleColor";
+import { Helper } from "../helper";
 
 export function getColors(cell: ICell): React.ReactElement | null | undefined {
 	const params = JSON.parse(cell.definition.parameters) as (_700NumbersNDateTimeColors);
@@ -14,7 +15,7 @@ export function getColors(cell: ICell): React.ReactElement | null | undefined {
 	switch (cell.col.dataType) {
 		case "DateOnly":
 		case "DateAndTime":
-			ownValue = cell.props.value !== null ? calcDateTimeDiffInMinutes(new Date(cell.props.value)) : null;
+			ownValue = cell.props.value !== null ? calcDateTimeDiffInMinutes(new Date(cell.props.value as string | Date)) : null;
 			formattedValue = dateTimeLabel(ownValue) + " " + cell.props.formattedValue;
 			break;
 
@@ -30,7 +31,7 @@ export function getColors(cell: ICell): React.ReactElement | null | undefined {
 		case "OptionSet":
 		case "TwoOptions":
 			ownValue = cell.props.value !== null && cell.props.value !== undefined ? Number(cell.props.value) : null;
-			formattedValue = cell.props.formattedValue;
+			formattedValue = cell.props.formattedValue ?? null;
 			break;
 	}
 
@@ -44,7 +45,7 @@ export function getColors(cell: ICell): React.ReactElement | null | undefined {
 				value = ownValue;
 			} else {
 				const colKey = Object.keys(rowData!).find(k => k.includes(condition.column!));
-				const raw = colKey ? (rowData as any)[colKey] : null;
+				const raw = colKey ? Helper.toRecord(rowData)[colKey] : null;
 				if (raw !== null && raw !== undefined) {
 					if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(raw))
 						value = calcDateTimeDiffInMinutes(new Date(raw));
@@ -85,8 +86,8 @@ export function getColors(cell: ICell): React.ReactElement | null | undefined {
 				display: "flex",
 				margin: "4px"
 			}}
-			onKeyDown={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-			onClick={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}>
+			onKeyDown={(e) => Helper.startEditingOrPrevent(cell, e)}
+			onClick={(e) => Helper.startEditingOrPrevent(cell, e)}>
 			<Icon iconName={rule.output.icon} style={{ marginRight: 3 }} />
 			<div style={{ height: 20 }}>
 				{(cell.overrideFormattedValue !== null ? cell.overrideFormattedValue! : formattedValue!)}

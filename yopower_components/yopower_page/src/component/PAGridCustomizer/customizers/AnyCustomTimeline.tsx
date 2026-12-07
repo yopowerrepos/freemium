@@ -1,27 +1,28 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
-import { Helper } from "../helper";
+import { FilteredReference, Helper } from "../helper";
+import { useStableValue } from "../hooks";
 import { IInputs } from "../generated/ManifestTypes";
 import { TimelineItem } from "../models/common/TimelineItem";
-import { FontIcon } from "@fluentui/react/lib/components/Icon/FontIcon";
-import { _908AnyCustomTimeline } from "../models/customizers/_908AnyCustomTimeline";
+import { FontIcon } from "../fluent";
+import { _908AnyCustomTimeline, CustomTimeLineItemRule } from "../models/customizers/_908AnyCustomTimeline";
 
 export const AnyCustomTimeline: React.FC<ICell> = (cell) => {
-    const params = JSON.parse(cell.definition.parameters) as _908AnyCustomTimeline;
+    const params = useStableValue(JSON.parse(cell.definition.parameters) as _908AnyCustomTimeline);
     const [values, setValues] = React.useState<TimelineItem[]>([]);
-    const reference = Helper.getFilteredLookupValue(params, cell.table, cell.params);
+    const reference = useStableValue(Helper.getFilteredLookupValue(params, cell.table, cell.params));
 
-    if (reference !== null)
-        React.useEffect(() => {
-            getItems(cell.context, reference, params)
-                .then((_) => {
-                    const values = _.sort((a, b) => (a.order < b.order ? -1 : 1));
-                    setValues(values);
-                })
-                .catch((_) => {
-                    setValues([]);
-                });
-        }, [reference?.id]);
+    React.useEffect(() => {
+        if (reference === null) return;
+        getItems(cell.context, reference, params)
+            .then((items) => {
+                setValues(items.sort((a, b) => (a.order < b.order ? -1 : 1)));
+                return;
+            })
+            .catch(() => {
+                setValues([]);
+            });
+    }, [cell.context, reference, params]);
 
     return (
         <div
@@ -39,8 +40,8 @@ export const AnyCustomTimeline: React.FC<ICell> = (cell) => {
             }}
             onKeyDown={(e) => { e.preventDefault() }}
         >
-            {values.map((v, i) => (
-                <div>
+            {values.map((v) => (
+                <div key={`${v.table}_${v.id}`}>
                     <FontIcon
                         title={v.title + (v.description ? " - " + v.description : "")}
                         iconName={v.status?.icon || "Record2"}
@@ -48,7 +49,7 @@ export const AnyCustomTimeline: React.FC<ICell> = (cell) => {
                             color: v.status?.color || "#000000",
                             cursor: "pointer"
                         }}
-                        onClick={(e) => { Helper.navigateToRecordModal(1, v.table, v.id, "00000000-0000-0000-0000-000000000000", undefined, { value: 75, unit: '%' }, { value: 75, unit: '%' }) }}
+                        onClick={() => { void Helper.navigateToRecordModal(1, v.table, v.id, "00000000-0000-0000-0000-000000000000", undefined, { value: 75, unit: '%' }, { value: 75, unit: '%' }) }}
                     />
                 </div>
             ))}
@@ -58,12 +59,12 @@ export const AnyCustomTimeline: React.FC<ICell> = (cell) => {
 
 export async function getItems(
     context: ComponentFramework.Context<IInputs>,
-    reference: any,
-    params: any
+    reference: FilteredReference | null,
+    params: _908AnyCustomTimeline
 ): Promise<TimelineItem[]> {
     if (reference === null) return [];
 
-    const items = (params.items as Array<any>) || [];
+    const items = params.items || [];
     if (items.length === 0) return [];
 
     // create requests for each rule
@@ -88,7 +89,7 @@ export async function getItems(
                     table: item.table,
                     id: r[item.id],
                     title: r[item.title],
-                    description: r[item.description],
+                    description: item.description ? r[item.description] : undefined,
                     status: {
                         value: r[item.optionset] ?? null,
                         label: r[`${item.optionset}@OData.Community.Display.V1.FormattedValue`] ?? null,
@@ -108,12 +109,11 @@ export async function getItems(
     return values;
 }
 
-export function matchRule(rules: Array<any> | null, value: number | null): any | null {
+export function matchRule(rules: CustomTimeLineItemRule[] | null, value: number | null): { icon: string; color: string } | null {
     if (rules !== null && value !== null) {
         const match = rules.filter(r => r.value === value);
         if (match !== null && match.length === 1)
             return { icon: match[0].icon, color: match[0].color };
-        else
-            return null;
     }
+    return null;
 }

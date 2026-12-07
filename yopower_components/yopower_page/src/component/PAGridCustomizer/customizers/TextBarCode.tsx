@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { FluentProvider, IdPrefixProvider, webLightTheme, PopoverTrigger, PopoverSurface, Popover, Button } from "@fluentui/react-components";
-import { Icon } from "@fluentui/react";
+import { Icon } from "../fluent";
 import ReactBarcode, { BarcodeProps, Options } from "react-barcode";
 import { CodeErrorBoundary } from "./CodeErrorBoundary";
 import { _502TextBarCode } from "../models/customizers/_502TextBarCode";
@@ -14,9 +14,9 @@ const Barcode = ReactBarcode as unknown as React.ComponentType<BarcodeProps>;
 // jsbarcode sets fixed width/height attributes plus a viewBox, so CSS can scale it to fit the popover
 const fitStyle = ".yp-barcode-fit svg { width: 100%; height: auto; display: block; }";
 
-const getParams = (parameters: any): Partial<_502TextBarCode> => {
+const getParams = (parameters: string | undefined): Partial<_502TextBarCode> => {
     try {
-        return ((typeof parameters === "string" ? JSON.parse(parameters) : parameters) ?? {}) as _502TextBarCode;
+        return ((parameters ? JSON.parse(parameters) : null) ?? {}) as _502TextBarCode;
     } catch {
         return {};
     }
@@ -24,7 +24,7 @@ const getParams = (parameters: any): Partial<_502TextBarCode> => {
 
 export const TextBarCodeComponent: React.FC<ICell> = (cell) => {
     const [copied, setCopied] = React.useState(false);
-    const value: string = cell.props.value ?? "";
+    const value = (cell.props.value as string | null | undefined) ?? "";
     const params = getParams(cell.definition?.parameters);
     const parsed = parseBarCodeLayout(params.layout, value);
     // Explicit format wins, otherwise the layout default (boleto = ITF, GTIN = EAN13...)

@@ -7,16 +7,16 @@ import { _501TextQRCode } from "../models/customizers/_501TextQRCode";
 import { parseQRCodeLayout } from "./QRCodeLayouts";
 import { CodePartsTable } from "./CodePartsTable";
 
-const getParams = (parameters: any): Partial<_501TextQRCode> => {
+const getParams = (parameters: string | undefined): Partial<_501TextQRCode> => {
     try {
-        return ((typeof parameters === "string" ? JSON.parse(parameters) : parameters) ?? {}) as _501TextQRCode;
+        return ((parameters ? JSON.parse(parameters) : null) ?? {}) as _501TextQRCode;
     } catch {
         return {};
     }
 };
 
 export const TextQRCodeComponent: React.FC<ICell> = (cell) => {
-    const value: string = cell.props.value ?? "";
+    const value = (cell.props.value as string | null | undefined) ?? "";
     const parts = parseQRCodeLayout(getParams(cell.definition?.parameters).layout, value);
 
     if (!value) return null;

@@ -1,17 +1,19 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
-import { Icon, ProgressIndicator } from "@fluentui/react";
+import { ProgressBar } from "@fluentui/react-components";
+import { Icon } from "../fluent";
 import { RuleCondition } from "../models/common/RuleColor";
 import { GetRendererParams } from "../types";
+import { Helper } from "../helper";
+import { _0701NumbersProgressBar } from "../models/customizers/_701NumbersProgressBar";
 
 export function getNumbersProgressBar(cell: ICell): React.ReactElement | null | undefined {
-    const type = JSON.parse(cell.definition.parameters).type as string;
-    const rules = JSON.parse(cell.definition.parameters).rules as Array<any>;
+    const { type, rules } = JSON.parse(cell.definition.parameters) as _0701NumbersProgressBar;
     let ownValue: number | null = null;
     if (cell.col.dataType === "Decimal"
         || cell.col.dataType === "Integer"
         || cell.col.dataType === "FloatingPoint") {
-        ownValue = cell.props.value;
+        ownValue = cell.props.value as number | null;
         const rowData = (cell.params as GetRendererParams).rowData;
         const rule = rules.find(r => {
             const group = r.group ?? "or";
@@ -21,7 +23,7 @@ export function getNumbersProgressBar(cell: ICell): React.ReactElement | null | 
                     value = ownValue;
                 } else {
                     const colKey = Object.keys(rowData!).find(k => k.includes(condition.column!));
-                    const raw = colKey ? (rowData as any)[colKey] : null;
+                    const raw = colKey ? Helper.toRecord(rowData)[colKey] : null;
                     if (raw !== null && raw !== undefined && !isNaN(Number(raw)))
                         value = Number(raw);
                     else
@@ -54,31 +56,23 @@ export function getNumbersProgressBar(cell: ICell): React.ReactElement | null | 
                         lineHeight: "20px",
                         display: "flex"
                     }}
-                    onKeyDown={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}
-                    onClick={(e) => { cell.definition.settings.editable ? cell.props.startEditing() : e.preventDefault() }}>
+                    onKeyDown={(e) => Helper.startEditingOrPrevent(cell, e)}
+                    onClick={(e) => Helper.startEditingOrPrevent(cell, e)}>
                     <Icon iconName={rule.output.icon} styles={{ root: { color: background, marginRight: 3 } }} />
-                    <ProgressIndicator
-                        description={cell.props.formattedValue ?? ""}
-                        percentComplete={ownValue ?? 0}
-                        styles={
-                            {
-                                root:
-                                {
-                                    width: "100%"
-                                },
-                                progressBar: {
-                                    background: background,
-                                    height: "5px"
-                                },
-                                progressTrack: {
-                                    height: "5px"
-                                },
-                                itemDescription: {
-                                    color: color,
-                                    textAlign: "center"
-                                }
-                            }
-                        } />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <ProgressBar
+                            value={ownValue ?? 0}
+                            thickness="large"
+                            style={{
+                                width: "100%",
+                                height: 5,
+                                ["--colorCompoundBrandBackground" as string]: background
+                            }}
+                        />
+                        <div style={{ color, textAlign: "center", fontSize: 12, lineHeight: "16px" }}>
+                            {cell.props.formattedValue ?? ""}
+                        </div>
+                    </div>
                 </div>
             );
         }

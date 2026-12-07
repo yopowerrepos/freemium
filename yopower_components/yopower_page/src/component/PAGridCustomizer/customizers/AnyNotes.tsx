@@ -1,29 +1,43 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { IInputs } from "../generated/ManifestTypes";
-import { Helper } from "../helper";
-import { Icon, Stack, Text, Modal } from "@fluentui/react";
-import { FluentProvider, IdPrefixProvider, Popover, PopoverSurface, PopoverTrigger, webLightTheme } from "@fluentui/react-components";
+import { FilteredReference, Helper } from "../helper";
+import { useStableValue } from "../hooks";
+import { Icon, Text } from "../fluent";
+import { DrawerBody, FluentProvider, IdPrefixProvider, OverlayDrawer, Popover, PopoverSurface, PopoverTrigger, webLightTheme } from "@fluentui/react-components";
 import { _906AnyNotes } from "../models/customizers/_906AnyNotes";
+import { getErrorMessage } from "../platform";
+
+/** Columns of the annotation (note) records retrieved by the default / configured fetchXml */
+interface Note {
+    subject?: string;
+    notetext?: string;
+    createdon?: string;
+    modifiedon?: string;
+    isdocument?: boolean;
+    "_createdby_value@OData.Community.Display.V1.FormattedValue"?: string;
+    "_modifiedby_value@OData.Community.Display.V1.FormattedValue"?: string;
+}
 
 export const AnyNotes: React.FC<ICell> = (cell) => {
-    const params = JSON.parse(cell.definition.parameters) as _906AnyNotes;
-    const reference = Helper.getFilteredLookupValue(params, cell.table, cell.params);
+    const params = useStableValue(JSON.parse(cell.definition.parameters) as _906AnyNotes);
+    const reference = useStableValue(Helper.getFilteredLookupValue(params, cell.table, cell.params));
 
     const [value, setValue] = React.useState("0");
 
     const [isModalOpen, setModalOpen] = React.useState(false);
-    const [notes, setNotes] = React.useState<any[]>([]);
+    const [notes, setNotes] = React.useState<Note[]>([]);
 
     React.useEffect(() => {
         if (!reference) return;
         executeAggregate(cell.context, reference, params.fetchXmlAggregate)
             .then((res) => {
-                const val = res.entities[0]?.count?.toString() ?? "0";
+                const val = (res?.entities[0]?.count as number | undefined)?.toString() ?? "0";
                 setValue(val);
+                return;
             })
-            .catch((e) => setValue(e.message));
-    }, [reference?.id]);
+            .catch((e: unknown) => setValue(getErrorMessage(e)));
+    }, [cell.context, reference, params.fetchXmlAggregate]);
 
     React.useEffect(() => {
         if (!params.popUpLastModified) return;
@@ -31,21 +45,22 @@ export const AnyNotes: React.FC<ICell> = (cell) => {
         if (value === "0") return;
 
         executeQuery(cell.context, reference, params.fetchXml)
-            .then((res) => setNotes(res.entities))
+            .then((res) => setNotes((res?.entities ?? []) as Note[]))
             .catch(console.error);
-    }, [value, reference?.id]);
+    }, [cell.context, value, reference, params.popUpLastModified, params.fetchXml]);
 
     React.useEffect(() => {
         if (isModalOpen && reference !== null) {
             executeQuery(cell.context, reference, params.fetchXml)
-                .then((_) => {
-                    setNotes(_.entities);
+                .then((res) => {
+                    setNotes((res?.entities ?? []) as Note[]);
+                    return;
                 })
-                .catch((error) => {
+                .catch((error: unknown) => {
                     console.error("Error fetching notes:", error);
                 });
         }
-    }, [isModalOpen]);
+    }, [cell.context, isModalOpen, reference, params.fetchXml]);
 
     return (
         params.popUpLastModified
@@ -67,7 +82,7 @@ export const AnyNotes: React.FC<ICell> = (cell) => {
                                 <div style={{ background: "transparent", width: 0 }}>
                                     {
                                         new DOMParser()
-                                            .parseFromString(notes !== null && notes.length > 0 ? notes[0].notetext : "", "text/html")
+                                            .parseFromString(notes !== null && notes.length > 0 ? notes[0].notetext ?? "" : "", "text/html")
                                             .body.textContent
                                     }
                                 </div>
@@ -75,7 +90,7 @@ export const AnyNotes: React.FC<ICell> = (cell) => {
                             <PopoverSurface tabIndex={-1}>
                                 <div
                                     style={{ marginTop: 0 }}
-                                    dangerouslySetInnerHTML={{ __html: notes !== null && notes.length > 0 ? notes[0].notetext : "" }}
+                                    dangerouslySetInnerHTML={{ __html: notes !== null && notes.length > 0 ? notes[0].notetext ?? "" : "" }}
                                 />
                             </PopoverSurface>
                         </Popover>
@@ -99,47 +114,42 @@ export const AnyNotes: React.FC<ICell> = (cell) => {
                         cursor: "pointer"
                     }}
                     onKeyDown={(e) => { e.preventDefault(); }}
-                    onClick={(e) => { value !== "0" && setModalOpen(true); }}>
+                    onClick={() => { if (value !== "0") setModalOpen(true); }}>
                     <Icon iconName={"AddNotes"} style={{ marginRight: 3 }} />
                     <div style={{ height: 20 }}>{value}</div>
 
-                    <Modal
-                        isOpen={isModalOpen}
-                        onDismiss={() => setModalOpen(false)}
-                        isBlocking={false}
-                        styles={{
-                            main: {
-                                position: "fixed",
-                                top: 0,
-                                right: 0,
-                                height: "100%",
-                                width: 600,
-                                overflowY: "auto",
-                                boxShadow: "0 0 10px rgba(0,0,0,0.2)"
-                            }
-                        }}
-                    >
-                        <div style={{ padding: 20 }}>
-                            {notes.map((note_, index) => (
-                                <Stack key={index} tokens={{ childrenGap: 8 }} style={{ border: '1px solid #ddd', marginTop: 10, padding: 10 }}>
-                                    <Text variant="large">{note_.subject}</Text>
-                                    <div dangerouslySetInnerHTML={{ __html: note_.notetext }} />
-                                    <Text>{`Created On: ${note_.createdon} | Created By: ${note_["_createdby_value@OData.Community.Display.V1.FormattedValue"]}`}</Text>
-                                    <Text>{`Modified On: ${note_.modifiedon} | Modified By: ${note_["_modifiedby_value@OData.Community.Display.V1.FormattedValue"]}`}</Text>
-                                    {note_.isdocument && <Icon iconName="Attach" />}
-                                </Stack>
-                            ))}
-                        </div>
-                    </Modal>
+                    <IdPrefixProvider value={cell.table + cell.id + cell.col.colId + "-notes"}>
+                        <FluentProvider theme={webLightTheme}>
+                            <OverlayDrawer
+                                open={isModalOpen}
+                                position="end"
+                                size="medium"
+                                modalType="modal"
+                                onOpenChange={(_event, data) => setModalOpen(data.open)}
+                            >
+                                <DrawerBody style={{ padding: 20, overflowY: "auto" }}>
+                                    {notes.map((note_, index) => (
+                                        <div key={index} style={{ display: "flex", flexDirection: "column", gap: 8, border: "1px solid #ddd", marginTop: 10, padding: 10 }}>
+                                            <Text variant="large">{note_.subject}</Text>
+                                            <div dangerouslySetInnerHTML={{ __html: note_.notetext ?? "" }} />
+                                            <Text>{`Created On: ${note_.createdon} | Created By: ${note_["_createdby_value@OData.Community.Display.V1.FormattedValue"]}`}</Text>
+                                            <Text>{`Modified On: ${note_.modifiedon} | Modified By: ${note_["_modifiedby_value@OData.Community.Display.V1.FormattedValue"]}`}</Text>
+                                            {note_.isdocument && <Icon iconName="Attach" />}
+                                        </div>
+                                    ))}
+                                </DrawerBody>
+                            </OverlayDrawer>
+                        </FluentProvider>
+                    </IdPrefixProvider>
                 </div>)
     );
 };
 
 export function executeAggregate(
     context: ComponentFramework.Context<IInputs>,
-    reference: any,
+    reference: FilteredReference | null,
     fetchXmlAggregate: string | null
-): Promise<any> {
+): Promise<ComponentFramework.WebApi.RetrieveMultipleResponse | null> {
     if (reference !== null) {
 
         if (fetchXmlAggregate === null || fetchXmlAggregate === "")
@@ -155,9 +165,9 @@ export function executeAggregate(
 
 export function executeQuery(
     context: ComponentFramework.Context<IInputs>,
-    reference: any,
+    reference: FilteredReference | null,
     fetchXml: string | null
-): Promise<any> {
+): Promise<ComponentFramework.WebApi.RetrieveMultipleResponse | null> {
     if (reference !== null) {
 
         if (fetchXml === null || fetchXml === "")

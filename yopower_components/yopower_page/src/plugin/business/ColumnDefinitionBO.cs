@@ -65,9 +65,11 @@ namespace yopower_papps_grid_extensions.business
 
                 switch ((yp_gbl_column_definition_type)type.Value)
                 {
+                    case yp_gbl_column_definition_type._400OptionSetSelector: Ensure400OptionSetSelector(parameters, table, matchColumn, metadataBO, settings); break;
                     case yp_gbl_column_definition_type._500TextRichTextPopover: Ensure500RichTextPopover(matchColumn); break;
                     case yp_gbl_column_definition_type._501TextQRCode: Ensure501TextQRCode(matchColumn, parameters); break;
                     case yp_gbl_column_definition_type._502TextBarcode: Ensure502Barcode(parameters, matchColumn, settings); break;
+                    case yp_gbl_column_definition_type._503TextSharePoint: Ensure503TextSharePoint(parameters, matchTable, matchColumn, settings); break;
                     case yp_gbl_column_definition_type._600FileManagement: Ensure600FileManagement(parameters, settings); break;
                     case yp_gbl_column_definition_type._700NumbersDateColors: Ensure700NumbersDateColors(parameters, matchColumn, settings); break;
                     case yp_gbl_column_definition_type._701NumbersProgressBar: Ensure701NumbersProgressBar(parameters, matchColumn, settings); break;
@@ -262,6 +264,43 @@ namespace yopower_papps_grid_extensions.business
             try
             {
                 var model = JsonConvert.DeserializeObject<_903AnyCopilotExecuteEvent>(parameters, settings);
+                if (model == null)
+                    throw new InvalidPluginExecutionException("Parameters are empty.");
+
+                if (model.Events == null)
+                    model.Events = new List<_903AnyCopilotExecuteEventOption>();
+
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var option in model.Events)
+                {
+                    if (option == null || string.IsNullOrWhiteSpace(option.Event) || string.IsNullOrWhiteSpace(option.Label))
+                        throw new InvalidPluginExecutionException("Each event needs an event name and a label.");
+                    var eventName = option.Event.Trim();
+                    if (!names.Add(eventName))
+                        throw new InvalidPluginExecutionException($"Event '{eventName}' is listed more than once.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(model.DefaultEvent) && !names.Contains(model.DefaultEvent.Trim()))
+                    throw new InvalidPluginExecutionException($"defaultEvent '{model.DefaultEvent}' is not one of the configured events.");
+
+                var autoRun = model.AutoRunDefaultEvent.HasValue && model.AutoRunDefaultEvent.Value;
+                if (autoRun && string.IsNullOrWhiteSpace(model.DefaultEvent))
+                    throw new InvalidPluginExecutionException("autoRunDefaultEvent requires defaultEvent.");
+
+                if (!string.IsNullOrWhiteSpace(model.DisplayMode))
+                {
+                    var mode = model.DisplayMode.Trim();
+                    if (mode != "dock" && mode != "drawer")
+                        throw new InvalidPluginExecutionException("displayMode must be dock or drawer.");
+                }
+
+                var allowFreeText = model.AllowFreeText.HasValue && model.AllowFreeText.Value;
+                if (model.Events.Count == 0 && !allowFreeText)
+                    throw new InvalidPluginExecutionException("Add at least one event, or set allowFreeText to true.");
+            }
+            catch (InvalidPluginExecutionException)
+            {
+                throw;
             }
             catch (Exception jse)
             {
@@ -420,6 +459,61 @@ namespace yopower_papps_grid_extensions.business
                 throw new InvalidPluginExecutionException($"❌Check the parameters: {jse.Message}.");
             }
         }
+        private void Ensure400OptionSetSelector(string parameters, string table, models.metadata.ColumnModel matchColumn, MetadataBO metadataBO, JsonSerializerSettings settings)
+        {
+            if (matchColumn.Type.Value != AttributeTypeCode.Picklist.GetHashCode()
+                && matchColumn.Type.Value != AttributeTypeCode.Status.GetHashCode())
+                throw new InvalidPluginExecutionException($"⚠️The option 'OptionSet [Selector]' is available for Choice (single) and Status Reason columns");
+
+            if (string.IsNullOrWhiteSpace(parameters))
+                return;
+
+            _400OptionSetSelector model;
+            try
+            {
+                model = JsonConvert.DeserializeObject<_400OptionSetSelector>(parameters, settings);
+            }
+            catch (Exception jse)
+            {
+                throw new InvalidPluginExecutionException($"❌Check the parameters: {jse.Message}.");
+            }
+
+            if (model?.Hide != null && model.Hide.Length > 0)
+            {
+                var values = metadataBO.ParseOptions(table, matchColumn.LogicalName).Select(s => s.Value).ToList();
+                var unknown = model.Hide.Where(w => !values.Contains(w)).ToList();
+                if (unknown.Count > 0)
+                    throw new InvalidPluginExecutionException($"❌Check the parameters: the 'hide' values {string.Join(", ", unknown)} are not options of '{matchColumn.LogicalName}'.");
+            }
+        }
+
+        private void Ensure503TextSharePoint(string parameters, models.metadata.TableModel matchTable, models.metadata.ColumnModel matchColumn, JsonSerializerSettings settings)
+        {
+            if (matchColumn.Type.Value != AttributeTypeCode.Memo.GetHashCode()
+                && matchColumn.Type.Value != AttributeTypeCode.String.GetHashCode())
+                throw new InvalidPluginExecutionException($"⚠️The option 'Text [SharePoint]' is available for String and Memo columns");
+
+            _503TextSharePoint model = null;
+            if (!string.IsNullOrWhiteSpace(parameters))
+            {
+                try
+                {
+                    model = JsonConvert.DeserializeObject<_503TextSharePoint>(parameters, settings);
+                }
+                catch (Exception jse)
+                {
+                    throw new InvalidPluginExecutionException($"❌Check the parameters: {jse.Message}.");
+                }
+            }
+
+            var type = string.IsNullOrWhiteSpace(model?.Type) ? "site" : model.Type.Trim().ToLowerInvariant();
+            if (type != "site" && type != "standard")
+                throw new InvalidPluginExecutionException($"❌Check the parameters: 'type' must be 'site' or 'standard'.");
+
+            if (type == "standard" && !matchTable.IsDocumentManagementEnabled)
+                throw new InvalidPluginExecutionException($"⚠️The type 'standard' needs SharePoint document management enabled on '{matchTable.LogicalName}' (Edit table > Setting up SharePoint document management).");
+        }
+
         private void Ensure500RichTextPopover(models.metadata.ColumnModel matchColumn)
         {
             if (matchColumn.Type.Value != AttributeTypeCode.Memo.GetHashCode()

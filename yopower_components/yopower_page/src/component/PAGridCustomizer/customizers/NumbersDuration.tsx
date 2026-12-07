@@ -1,16 +1,12 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
-import { ISpinButtonStyles, SpinButton } from "@fluentui/react/lib/SpinButton";
+import { SpinButton } from "@fluentui/react-components";
 import { GetEditorParams } from "../types";
 import { _702NumbersDuration } from "../models/customizers/_702NumbersDuration";
-
-const styles: Partial<ISpinButtonStyles> = { spinButtonWrapper: { width: 50, flex: 1 } };
 
 export const NumbersDuration: React.FC<ICell> = (cell) => {
     if (cell.col.dataType === "Duration") {
         const params = JSON.parse(cell.definition.parameters) as _702NumbersDuration;
-
-        const [duration, setDuration] = React.useState<number>(0);
 
         return (
             <div
@@ -27,30 +23,29 @@ export const NumbersDuration: React.FC<ICell> = (cell) => {
                 }}
                 tabIndex={-1}>
                 <SpinButton
-                    defaultValue={(cell.props.value / 60).toString()}
+                    size="small"
+                    defaultValue={toHours(cell.props.value)}
                     min={params.min}
                     max={params.max}
                     step={params.step}
-                    styles={styles}
-                    onValidate={getValidateHandler(params.min, params.max)}
-                    onChange={
-                        (e, value) => {
-                            const value_ = getNumericPart(value!) ?? 0;
-                            const minutes = value_ !== null ? value_ * 60 : null;
-                            setDuration(minutes!);
-                            (cell.params as GetEditorParams).onCellValueChanged(minutes);
-                        }
-                    }
+                    precision={4}
+                    style={{ width: 72, minWidth: 50, flex: 1 }}
+                    onChange={(_event, data) => {
+                        const editor = cell.params as GetEditorParams;
+                        const hours = commitHours(data.displayValue, data.value, params.min, params.max);
+                        editor.onCellValueChanged(hours * 60);
+                    }}
                     onKeyDownCapture={(e) => {
                         if (e.key === "Enter") {
-                            const value_ = getNumericPart((e.target as HTMLInputElement).value) ?? 0;
-                            const minutes = value_ !== null ? value_ * 60 : null;
-                            setDuration(minutes!);
-                            (cell.params as GetEditorParams).onCellValueChanged(minutes);
-                            (cell.params as GetEditorParams).stopEditing();
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const editor = cell.params as GetEditorParams;
+                            const hours = commitHours((e.target as HTMLInputElement).value, undefined, params.min, params.max);
+                            editor.onCellValueChanged(hours * 60);
+                            editor.stopEditing();
                         }
                     }}
-                    onBlur={(e) => handleBlur(e, cell.params as GetEditorParams)}
+                    onBlur={() => handleBlur(cell.params as GetEditorParams)}
                 />
             </div>
         );
@@ -59,17 +54,19 @@ export const NumbersDuration: React.FC<ICell> = (cell) => {
         return null;
 }
 
-const getValidateHandler = (min: number, max: number) => (
-    value: string,
-    event?: React.SyntheticEvent<HTMLElement>
-): string | void => {
-    let numericValue = getNumericPart(value);
-    if (numericValue !== undefined) {
-        numericValue = Math.min(numericValue, max);
-        numericValue = Math.max(numericValue, min);
-        return String(numericValue);
-    }
-};
+function toHours(value: unknown): number | null {
+    const hours = Number(value) / 60;
+    return Number.isFinite(hours) ? hours : null;
+}
+
+function commitHours(displayValue: string | undefined, numericValue: number | null | undefined, min: number, max: number): number {
+    const parsed = displayValue != null && displayValue !== "" ? getNumericPart(displayValue) : undefined;
+    let hours = parsed !== undefined ? parsed : (numericValue ?? 0);
+    if (!Number.isFinite(hours)) hours = 0;
+    hours = Math.min(hours, max);
+    hours = Math.max(hours, min);
+    return hours;
+}
 
 export function getNumericPart(value: string): number | undefined {
     const normalizedValue = value.replace(',', '.');
@@ -81,6 +78,6 @@ export function getNumericPart(value: string): number | undefined {
     return undefined;
 }
 
-export function handleBlur(e: React.FocusEvent, editor: GetEditorParams): void {
+export function handleBlur(editor: GetEditorParams): void {
     editor.stopEditing();
-};
+}

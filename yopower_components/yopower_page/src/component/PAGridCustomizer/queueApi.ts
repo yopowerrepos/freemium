@@ -1,4 +1,5 @@
 import { IInputs } from "./generated/ManifestTypes";
+import { getPlatformContext } from "./platform";
 
 export interface QueueOption {
   queueid: string;
@@ -40,8 +41,7 @@ export class QueueApiClient {
   }
 
   private getBaseUrl(): string {
-    const page: any = (this.context as any).page;
-    return `${page.getClientUrl()}/api/data/v9.2`;
+    return `${getPlatformContext(this.context).page.getClientUrl()}/api/data/v9.2`;
   }
 
   private defaultHeaders() {
@@ -53,12 +53,12 @@ export class QueueApiClient {
     };
   }
 
-  private async handle(response: Response): Promise<any> {
+  private async handle<T>(response: Response): Promise<T> {
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
+      const error = await response.json().catch(() => ({})) as { error?: { message?: string } };
       throw new Error(error?.error?.message || `HTTP ${response.status}`);
     }
-    return response.status === 204 ? null : response.json();
+    return (response.status === 204 ? null : await response.json()) as T;
   }
 
   async getQueueItems(entityLogicalName: string, recordId: string): Promise<QueueItemRecord[]> {
@@ -150,7 +150,7 @@ export class QueueApiClient {
 
   async addToQueue(entityLogicalName: string, recordId: string, destinationQueueId: string, sourceQueueId?: string): Promise<{ QueueItemId: string }> {
     const idAttribute = `${entityLogicalName}id`;
-    const body: any = {
+    const body: Record<string, unknown> = {
       Target: {
         "@odata.type": `Microsoft.Dynamics.CRM.${entityLogicalName}`,
         [idAttribute]: recordId
@@ -168,7 +168,7 @@ export class QueueApiClient {
       headers: this.defaultHeaders(),
       body: JSON.stringify(body)
     });
-    return this.handle(response);
+    return this.handle<{ QueueItemId: string }>(response);
   }
 
   async removeFromQueue(queueItemId: string): Promise<void> {
@@ -176,7 +176,7 @@ export class QueueApiClient {
       method: "POST",
       headers: this.defaultHeaders()
     });
-    return this.handle(response);
+    return this.handle<void>(response);
   }
 
   async workOn(queueItemId: string, workerId: string, workerEntityType: "systemuser" | "team" = "systemuser"): Promise<void> {

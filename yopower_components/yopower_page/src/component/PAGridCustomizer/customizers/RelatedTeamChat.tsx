@@ -1,9 +1,10 @@
 import * as React from "react";
 import { ICell } from "../interfaces/ICell";
 import { Button, Spinner, FluentProvider, IdPrefixProvider, webLightTheme, PopoverTrigger, PopoverSurface, Popover, Input, Tooltip } from "@fluentui/react-components";
-import { Icon, Stack, Text } from "@fluentui/react";
+import { Icon, Text } from "../fluent";
 import { useMemo } from "react";
 import { GraphApiClient, Chat, TeamsMessage, ChatMember, ChatMessageReaction } from "../graphApi";
+import { getPlatformContext } from "../platform";
 
 // The 6 Teams-supported reaction emojis
 const TEAMS_REACTIONS: string[] = ['👍', '❤️', '😄', '😮', '😢', '😠'];
@@ -48,7 +49,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                 if (messages.length > 0) {
                     setLastKnownMessageId(messages[0]?.id || null);
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.error("Error fetching chat:", error);
                 setChat(null);
             } finally {
@@ -74,7 +75,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
         if (chat !== null && chat?.webUrl) {
             openTeamsLink(chat.webUrl);
         } else {
-            const newChat = await graphClient.createGroupChat(chatTopic, (cell.context.userSettings as any).aadObjectId, null);
+            const newChat = await graphClient.createGroupChat(chatTopic, getPlatformContext(cell.context).userSettings.aadObjectId);
             setChat(newChat);
             if (newChat?.webUrl) {
                 openTeamsLink(newChat.webUrl);
@@ -83,7 +84,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
     };
 
     const chatFound = chat !== null;
-    const currentUserId = (cell.context.userSettings as any).aadObjectId;
+    const currentUserId = getPlatformContext(cell.context).userSettings.aadObjectId;
 
     const handleRefreshMessages = async () => {
         if (!chat) return;
@@ -103,7 +104,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                 const chatMembers = await graphClient.getChatMembers(chat.id);
                 setMembers(chatMembers);
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error refreshing messages:", error);
         }
     };
@@ -125,7 +126,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
             setSelectedMentions([]);
             // handleRefreshMessages updates lastKnownMessageId and reactionsHash to prevent counting sent message as unread
             await handleRefreshMessages();
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error sending message:", error);
         } finally {
             setSending(false);
@@ -179,7 +180,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
         
         try {
             const message = messages.find(m => m.id === messageId);
-            const currentUserDisplayName = (cell.context.userSettings as any).userName;
+            const currentUserDisplayName = cell.context.userSettings.userName;
             const hasReacted = message?.reactions?.some(
                 r => r.reactionType === reactionType && r.user?.displayName === currentUserDisplayName
             );
@@ -189,7 +190,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
             } else {
                 await graphClient.setReaction(chat.id, messageId, reactionType);
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error setting reaction:", error);
         } finally {
             // Always refresh messages to get updated reactions, regardless of success or error
@@ -198,7 +199,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                 setMessages(updatedMessages);
                 // Update reactions hash to prevent self-reaction triggering unread
                 setLastKnownReactionsHash(getReactionsHash(updatedMessages));
-            } catch (refreshError: any) {
+            } catch (refreshError) {
                 console.error("Error refreshing messages after reaction:", refreshError);
             }
         }
@@ -269,15 +270,6 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
         }
     };
 
-    // Highlight search matches in text
-    const highlightText = (html: string, isCurrentMatch: boolean) => {
-        if (!searchQuery.trim()) return html;
-        const plainText = html.replace(/<[^>]*>/g, "");
-        const regex = new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-        const highlighted = plainText.replace(regex, `<mark style="background-color: ${isCurrentMatch ? '#FFA500' : '#FFFF00'}; padding: 0 2px; border-radius: 2px;">$1</mark>`);
-        return highlighted;
-    };
-
     const handleOpenInTeams = () => {
         if (chat?.webUrl) {
             window.open(chat.webUrl, '_blank');
@@ -327,7 +319,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                         setLastKnownMessageId(newFirstMessageId);
                     }
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.error("Error polling messages:", error);
             }
         };
@@ -360,7 +352,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                     setHasUnreadMessages(true);
                     setPendingMessages(updatedMessages);
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.error("Error background polling:", error);
             }
         };
@@ -400,7 +392,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
         try {
             const chatMembers = await graphClient.getChatMembers(chat.id);
             setMembers(chatMembers);
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error fetching members:", error);
         }
     };
@@ -628,8 +620,7 @@ export const RelatedTeamChat: React.FC<ICell> = (cell) => {
                                         {displayMessages.length > 0 ?
                                             [...displayMessages].reverse().map((message, index) => {
                                                 const reverseIndex = displayMessages.length - 1 - index;
-                                                const isCurrentUser = (message.from?.user as any)?.id === currentUserId;
-                                                const isMatch = searchMatches.includes(reverseIndex);
+                                                const isCurrentUser = message.from?.user?.id === currentUserId;
                                                 const isCurrentMatch = searchMatches[currentMatchIndex] === reverseIndex;
                                                 const reactionSummary = getReactionSummary(message.reactions);
                                                 const isHovered = hoveredMessageId === message.id;

@@ -99,8 +99,8 @@ export const getModifierState = (): ModifierState => ({ ...modifierState });
 // ✅ Subscribe to modifier state changes
 // Returns a function to unsubscribe when no longer needed
 export const subscribeToModifierChange = (
-  callback: (modifiers: ModifierState) => void
+  listener: (modifiers: ModifierState) => void
 ): (() => void) => {
-  listeners.add(callback);
-  return () => listeners.delete(callback);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 };

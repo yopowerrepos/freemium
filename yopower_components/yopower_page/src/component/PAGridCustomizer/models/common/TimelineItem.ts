@@ -1,6 +1,6 @@
 export interface TimelineItem {
     sort: number | null;
-    order: any;
+    order: string | number;
     table: string;
     id: string;
     title: string;

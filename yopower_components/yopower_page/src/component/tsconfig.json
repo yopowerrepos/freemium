@@ -10,5 +10,12 @@
 			"powerapps-component-framework"
 		],
 		"strict": true
-	}
+	},
+	"exclude": [
+		"node_modules",
+		"out",
+		"obj",
+		"__tests__",
+		"test"
+	]
 }

@@ -17,9 +17,11 @@
 
 | **Title**                           | **Description**                                                                                                                |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **400 OptionSet (Selector)**        | Shows the options of a Choice or Status Reason, respecting hidden options and status reason transitions, with a status history. |
 | **500 Text (RichText Popover)**     | Allows rich text content to be displayed via popover                                                                           |
 | **501 Text (QR Code)**              | Renders the text as a QR code, with an optional breakdown for payment layouts (Pix, EPC/SEPA, Swiss QR-bill).                  |
 | **502 Text (Bar Code)**             | Renders the text as a barcode with copy button, decoding layouts like boleto, GTIN/EAN, ITF-14, ISBN and GS1-128.              |
+| **503 Text (SharePoint)**           | Browses and previews the SharePoint folder of the row, from a URL in the text or from the standard SharePoint document locations. |
 | **600 File (Management)**           | Visualize, download, upload and delete files                                                                                   |
 | **700 Numbers & Date (Colors)**     | Determines the fill and text color of a cell based on a range of values.                                                       |
 | **701 Numbers (Progress Bar)**      | Determines the fill and color of a progress bar based on a range of values.                                                    |
